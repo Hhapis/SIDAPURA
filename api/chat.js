@@ -11,6 +11,13 @@ const LANG_NAMES = {
   ko: "Korean",
 };
 
+const MODELS = [
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3-flash-preview",
+  "gemini-3.5-flash-lite",
+];
+
 async function callGemini(model, apiKey, systemText, contents) {
   return fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
@@ -46,9 +53,12 @@ export default async function handler(req, res) {
       parts: [{ text: String(m.content || "") }],
     }));
 
-    let response = await callGemini("gemini-3.6-flash", apiKey, systemText, contents);
-    if (response.status === 429 || response.status === 503) {
-      response = await callGemini("gemini-3.8-flash", apiKey, systemText, contents);
+    let response;
+    for (const model of MODELS) {
+      response = await callGemini(model, apiKey, systemText, contents);
+      if (response.ok || (response.status !== 429 && response.status !== 503 && response.status !== 404)) {
+        break;
+      }
     }
 
     const data = await response.json();
