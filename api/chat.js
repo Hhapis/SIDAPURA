@@ -9,6 +9,21 @@ const LANG_NAMES = {
   ko: "Korean",
 };
 
+async function askGemini(model, apiKey, systemText, contents) {
+  return fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemText }] },
+        contents,
+        generationConfig: { maxOutputTokens: 500, temperature: 0.7 },
+      }),
+    }
+  );
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -22,28 +37,17 @@ export default async function handler(req, res) {
   try {
     const { messages = [], lang = "id" } = req.body || {};
     const targetLang = LANG_NAMES[lang] || "Bahasa Indonesia";
-    const contents = messages.map((m) => ({
+    const systemText = `Kamu adalah Mikey, asisten AI profesional untuk situs penelitian SIDAPURA (MAN Insan Cendekia OKI, 2026) — formulasi minuman herbal dari daun sidaguri (Sida rhombifolia L.), sari buah jeruk purut (Citrus hystrix DC.), dan madu sebagai kandidat pendukung gout dan kesehatan saluran pernapasan pascakarhutla (paparan PM2,5). Jawablah dalam bahasa ${targetLang} (atau ikuti bahasa pertanyaan pengguna jika berbeda) secara ramah, ringkas, dan jujur secara ilmiah: jelaskan bahwa efektivitas gabungan SIDAPURA belum diuji secara klinis/laboratorium, karakteristik fisik (pH perkiraan 4,2-4,8, warna cokelat kekuningan, aroma jeruk purut, rasa manis-asam sedikit pahit) adalah perkiraan naskah, dan ingatkan bahwa madu tidak boleh untuk bayi di bawah 12 bulan serta takaran fruktosanya perlu dibatasi pada penderita asam urat.`;
+
+    const contents = messages.slice(-8).map((m) => ({
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: String(m.content || "") }],
     }));
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text: `Kamu adalah Mikey, asisten AI profesional untuk situs penelitian SIDAPURA (MAN Insan Cendekia OKI, 2026) — formulasi minuman herbal dari daun sidaguri (Sida rhombifolia L.), sari buah jeruk purut (Citrus hystrix DC.), dan madu sebagai kandidat pendukung gout dan kesehatan saluran pernapasan pascakarhutla (paparan PM2,5). Jawablah dalam bahasa ${targetLang} (atau ikuti bahasa pertanyaan pengguna jika berbeda) secara ramah, ringkas, dan jujur secara ilmiah: jelaskan bahwa efektivitas gabungan SIDAPURA belum diuji secara klinis/laboratorium, karakteristik fisik (pH perkiraan 4,2-4,8, warna cokelat kekuningan, aroma jeruk purut, rasa manis-asam sedikit pahit) adalah perkiraan naskah, dan ingatkan bahwa madu tidak boleh untuk bayi di bawah 12 bulan serta takaran fruktosanya perlu dibatasi pada penderita asam urat.`,
-              },
-            ],
-          },
-          contents,
-        }),
-      }
-    );
+    let response = await askGemini("gemini-3.1-flash-lite", apiKey, systemText, contents);
+    if (!response.ok) {
+      response = await askGemini("gemini-3.6-flash", apiKey, systemText, contents);
+    }
 
     const data = await response.json();
     if (!response.ok) {
