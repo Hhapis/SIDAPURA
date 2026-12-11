@@ -11,6 +11,21 @@ const LANG_NAMES = {
   ko: "Korean",
 };
 
+async function callGemini(model, apiKey, systemText, contents) {
+  return fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemText }] },
+        contents,
+        generationConfig: { maxOutputTokens: 2048, temperature: 0.7 },
+      }),
+    }
+  );
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -31,18 +46,10 @@ export default async function handler(req, res) {
       parts: [{ text: String(m.content || "") }],
     }));
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemText }] },
-          contents,
-          generationConfig: { maxOutputTokens: 2048, temperature: 0.7 },
-        }),
-      }
-    );
+    let response = await callGemini("gemini-3.6-flash", apiKey, systemText, contents);
+    if (response.status === 429 || response.status === 503) {
+      response = await callGemini("gemini-3.8-flash", apiKey, systemText, contents);
+    }
 
     const data = await response.json();
     if (!response.ok) {
